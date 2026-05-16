@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WED PLAY+ | Premium</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/axios/1.6.2/axios.min.js"></script>
+    <link href="https://vjs.zencdn.net/8.6.1/video-js.css" rel="stylesheet" />
+    <script src="https://vjs.zencdn.net/8.6.1/video.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --netflix-red: #E50914; --dark-bg: #141414; --side-nav: #000000; }
+        body { background-color: var(--dark-bg); color: white; font-family: 'Roboto', sans-serif; overflow: hidden; }
+        .genre-item:hover, .genre-active { background-color: var(--netflix-red); color: white; }
+        .movie-card:hover { transform: scale(1.05); z-index: 10; border: 2px solid white; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .video-js { width: 100vw !important; height: 100vh !important; }
+    </style>
+</head>
+<body>
+
+    <!-- TELA DE LOGIN -->
+    <div id="login-page" class="fixed inset-0 z-[100] flex items-center justify-center bg-black bg-cover bg-center" style="background-image: linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.8)), url('https://assets.nflxext.com/ffe/siteui/vlv3/f841d4c7-10e1-40af-bca1-07e3f8eb14af/615959b1-5b59-4071-b3b4-4603ff36f555/BR-pt-20220502-popsignuptwoweeks-perspective_alpha_website_medium.jpg');">
+        <div class="bg-black/90 p-10 rounded-lg w-full max-w-md border border-red-600/30 shadow-[0_0_50px_rgba(229,9,20,0.2)]">
+            <h1 class="text-[--netflix-red] text-5xl font-black mb-10 text-center italic tracking-tighter">WED PLAY+</h1>
+            <div class="space-y-6">
+                <input id="user" type="text" placeholder="Usuário" class="w-full p-4 bg-[#333] rounded text-white outline-none focus:ring-2 focus:ring-[--netflix-red]">
+                <input id="pass" type="password" placeholder="Senha" class="w-full p-4 bg-[#333] rounded text-white outline-none focus:ring-2 focus:ring-[--netflix-red]">
+                <button onclick="handleLogin()" id="btn-entrar" class="w-full bg-[--netflix-red] text-white font-bold py-4 rounded hover:bg-[#b20710] transition-all shadow-lg">ENTRAR</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- APP PRINCIPAL -->
+    <div id="main-app" class="hidden h-screen flex flex-col">
+        
+        <!-- Header -->
+        <header class="h-20 flex items-center justify-between px-8 bg-black z-50">
+            <div class="flex items-center gap-12">
+                <h1 class="text-[--netflix-red] text-3xl font-black italic">WED PLAY+</h1>
+                <nav class="flex gap-6">
+                    <button onclick="changeType('vod')" id="nav-vod" class="text-white font-bold border-b-2 border-red-600">FILMES</button>
+                    <button onclick="changeType('series')" id="nav-series" class="text-gray-400 hover:text-white">SÉRIES</button>
+                    <button onclick="changeType('live')" id="nav-live" class="text-gray-400 hover:text-white">CANAIS</button>
+                </nav>
+            </div>
+            <div id="user-info" class="text-xs font-mono text-red-500"></div>
+        </header>
+
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Sidebar Gêneros -->
+            <aside class="w-64 bg-black overflow-y-auto no-scrollbar p-4 flex flex-col gap-2 border-r border-white/5">
+                <h4 class="text-gray-500 text-xs font-bold mb-2 uppercase">Gêneros</h4>
+                <div id="genre-list" class="flex flex-col gap-1">
+                    <!-- Categorias aqui -->
+                </div>
+            </aside>
+
+            <!-- Grid de Conteúdo -->
+            <main class="flex-1 overflow-y-auto p-6 bg-[#141414] no-scrollbar">
+                <div id="content-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+                    <!-- Cards aqui -->
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- PLAYER OVERLAY -->
+    <div id="player-modal" class="hidden fixed inset-0 z-[200] bg-black">
+        <button onclick="closePlayer()" class="absolute top-6 right-6 z-[210] text-white text-5xl hover:text-red-600">&times;</button>
+        <video id="main-player" class="video-js vjs-default-skin vjs-big-play-centered" controls preload="auto"></video>
+    </div>
+
+    <script>
+        const DNS = "http://livepremium.fun";
+        let auth = { user: "", pass: "" };
+        let currentType = 'vod'; // vod, series, live
+        let categories = { vod: [], series: [], live: [] };
+        let player = videojs('main-player');
+
+        async function handleLogin() {
+            const u = document.getElementById('user').value;
+            const p = document.getElementById('pass').value;
+            if(!u || !p) return alert("Preencha tudo");
+
+            try {
+                const res = await axios.get(`${DNS}/player_api.php?username=${u}&password=${p}`);
+                if(res.data.user_info.auth === 1) {
+                    auth = { user: u, pass: p };
+                    document.getElementById('login-page').classList.add('hidden');
+                    document.getElementById('main-app').classList.remove('hidden');
+                    document.getElementById('user-info').innerText = `USER: ${u}`;
+                    loadCategories();
+                } else { alert("Acesso negado"); }
+            } catch (e) { alert("Erro de conexão com o painel."); }
+        }
+
+        async function loadCategories() {
+            const actions = { vod: 'get_vod_categories', live: 'get_live_categories', series: 'get_series_categories' };
+            try {
+                const res = await axios.get(`${DNS}/player_api.php?username=${auth.user}&password=${auth.pass}&action=${actions[currentType]}`);
+                categories[currentType] = res.data;
+                renderGenres();
+            } catch (e) { console.error(e); }
+        }
+
+        function renderGenres() {
+            const list = document.getElementById('genre-list');
+            list.innerHTML = "";
+            
+            categories[currentType].forEach(cat => {
+                const isAdult = /adulto|xxx|18\+|sexy|porn/i.test(cat.category_name);
+                const btn = document.createElement('button');
+                btn.className = `genre-item text-left p-3 rounded text-sm transition-all ${isAdult ? 'text-red-800' : 'text-gray-300'}`;
+                btn.innerHTML = `${isAdult ? '<i class="fas fa-lock mr-2"></i>' : ''} ${cat.category_name}`;
+                btn.onclick = () => {
+                    if(isAdult) {
+                        const pin = prompt("Conteúdo Restrito. Digite o PIN:");
+                        if(pin !== "0000") return alert("PIN Incorreto!");
+                    }
+                    loadStreams(cat.category_id);
+                    document.querySelectorAll('.genre-item').forEach(i => i.classList.remove('genre-active'));
+                    btn.classList.add('genre-active');
+                };
+                list.appendChild(btn);
+            });
+            // Carregar primeira categoria automaticamente
+            if(categories[currentType][0]) loadStreams(categories[currentType][0].category_id);
+        }
+
+        async function loadStreams(catId) {
+            const grid = document.getElementById('content-grid');
+            grid.innerHTML = "<div class='text-gray-500 p-10'>Carregando conteúdo...</div>";
+            
+            const actions = { vod: 'get_vod_streams', live: 'get_live_streams', series: 'get_series' };
+            try {
+                const res = await axios.get(`${DNS}/player_api.php?username=${auth.user}&password=${auth.pass}&action=${actions[currentType]}&category_id=${catId}`);
+                grid.innerHTML = "";
+                res.data.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = "movie-card bg-black rounded overflow-hidden cursor-pointer shadow-xl";
+                    const thumb = item.stream_icon || item.cover || 'https://via.placeholder.com/200x300?text=NO+IMAGE';
+                    card.innerHTML = `
+                        <img src="${thumb}" class="w-full h-48 md:h-64 object-cover">
+                        <div class="p-2 text-[10px] font-bold uppercase truncate">${item.name}</div>
+                    `;
+                    card.onclick = () => play(item);
+                    grid.appendChild(card);
+                });
+            } catch (e) { grid.innerHTML = "Erro ao carregar."; }
+        }
+
+        function changeType(type) {
+            currentType = type;
+            document.querySelectorAll('nav button').forEach(b => b.className = "text-gray-400 hover:text-white");
+            document.getElementById(`nav-${type}`).className = "text-white font-bold border-b-2 border-red-600";
+            loadCategories();
+        }
+
+        function play(item) {
+            let url = "";
+            let type = "video/mp4";
+
+            if(currentType === 'vod') {
+                url = `${DNS}/movie/${auth.user}/${auth.pass}/${item.stream_id}.${item.container_extension || 'mp4'}`;
+            } else if(currentType === 'live') {
+                url = `${DNS}/${auth.user}/${auth.pass}/${item.stream_id}.m3u8`;
+                type = "application/x-mpegURL";
+            } else if(currentType === 'series') {
+                alert("A estrutura de Séries exige carregamento de episódios extras.");
+                return;
+            }
+
+            document.getElementById('player-modal').classList.remove('hidden');
+            player.src({ src: url, type: type });
+            player.play();
+        }
+
+        function closePlayer() {
+            player.pause();
+            document.getElementById('player-modal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
